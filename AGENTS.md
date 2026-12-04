@@ -70,10 +70,10 @@ directly to `main`.
 Before pushing, determine the fork remote. Check `git remote -v` — if `origin` does **not**
 point to `apache/airflow-site`, use `origin` (it's the user's fork). If `origin` points to
 `apache/airflow-site`, look for another remote that points to the user's fork. If no fork remote
-exists, create one:
+exists, create one (run it inside the clone; current `gh` rejects `--remote` when a repository name is also given):
 
 ```bash
-gh repo fork apache/airflow-site --remote --remote-name fork
+gh repo fork --remote --remote-name fork
 ```
 
 Before pushing, perform a self-review of your changes:
