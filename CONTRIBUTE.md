@@ -98,7 +98,6 @@ webpack build for JavaScript. Versions below match what CI uses
 
 | Tool | Needed for |
 |------|------------|
-| docker | static checks: the `prek` hooks run `shellcheck` and `hadolint` as Docker images (see [Static checks](#static-checks)) |
 | [lynx](https://lynx.invisible-island.net/) | `./site.sh check-site-links` |
 | Python 3, pip, graphviz | releasing documentation (see [How to release new documentation](#how-to-release-new-documentation)); not needed for the website |
 
@@ -268,10 +267,6 @@ Or if you prefer pip:
 ```bash
 pip install prek
 ```
-
-The hooks run `shellcheck` and `hadolint` as Docker images, so docker must be installed and running
-([Docker Desktop](https://www.docker.com/products/docker-desktop/) on macOS; on Debian/Ubuntu run
-`curl -fsSL https://get.docker.com -o get-docker.sh && sh get-docker.sh` and `sudo usermod -aG docker $USER`).
 
 To turn on prek checks for commit operations in git, enter:
 ```bash

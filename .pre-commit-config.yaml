@@ -49,7 +49,7 @@ repos:
           - --license-filepath
           - license-templates/LICENSE.txt
           - --fuzzy-match-generates-todo
-        files: ^\.gitmodules$|^\.gitignore$|^\.gitignore$|^Dockerfile.*$
+        files: ^\.gitmodules$|^\.gitignore$
       - id: insert-license
         name: Add licence for all JS/CSS/SCSS files
         files: \.js$|\.s?css$
@@ -133,16 +133,13 @@ repos:
         entry: sphinx_airflow_theme/check_and_bump_version.py
         files: ^sphinx_airflow_theme/
         pass_filenames: false
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: 745eface02aef23e168a8afb6b5737818efbea95  # frozen: v0.11.0.1
+    hooks:
       - id: shellcheck
         name: Check Shell scripts syntax correctness
-        language: docker_image
-        entry: koalaman/shellcheck:stable -x -a
-        types: [shell]
-        files: ^breeze$|^breeze-complete$|\.sh$|^hooks/build$|^hooks/push$
-      - id: lint-dockerfile
-        name: Lint Dockerfile
-        language: system
-        entry: bash -c "docker run --rm hadolint/hadolint:latest <Dockerfile"
+        args: [-x, -a]
+        files: \.sh$
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
     hooks:
