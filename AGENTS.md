@@ -9,7 +9,8 @@ Building the site needs git, Node.js 24.15 or later, Yarn 1.x, Hugo 0.170.0 or l
 access (`site.sh` downloads the docs version manifest). Versions, install steps for macOS and
 Debian/Ubuntu, and troubleshooting are in [CONTRIBUTE.md](CONTRIBUTE.md#prerequisite-tasks).
 Sass comes from the `sass-embedded` npm package, so there is nothing separate to install for it.
-Docker is not needed.
+Docker is not needed to build the site or run the static checks. Building the Airflow docs with
+`./site.sh build-airflow-docs` runs Breeze, which uses it.
 
 - Check out the Docsy submodule first (the site cannot build without it):
   `git submodule update --init --recursive`
@@ -18,12 +19,13 @@ Docker is not needed.
 
 ## Commands
 
-- **Run static checks:** `prek run --from-ref <target_branch> --stage pre-commit`
+- **Run static checks:** `prek run --from-ref <target_branch> --stage pre-commit` (use the remote-tracking branch, such as `upstream/main`, if there is no local `main`)
 - **Run all checks on all files:** `prek run --all-files`
 - **Install node dependencies (run once, after the submodule is checked out):** `./site.sh install-node-deps`
 - **Build the site:** `./site.sh build-site`
 - **Preview the landing pages:** `./site.sh preview-landing-pages`
 - **Prepare theme:** `./site.sh prepare-theme`
+- **Build Airflow docs with this theme:** `./site.sh build-airflow-docs` (needs an `apache/airflow` checkout at `../airflow`, or `AIRFLOW_REPO`, and Docker)
 
 Run Hugo through `./site.sh` or `yarn run` in `landing-pages`, not by calling `hugo` directly: Sass and
 PostCSS are found in `landing-pages/node_modules/.bin`.

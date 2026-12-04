@@ -95,8 +95,8 @@ webpack build for JavaScript. Versions below match what CI uses
 
 | Tool | Needed for |
 |------|------------|
-| [lynx](https://lynx.invisible-island.net/) | `./site.sh check-site-links` |
-| A checkout of [apache/airflow](https://github.com/apache/airflow) (expected at `../airflow`, or set `AIRFLOW_REPO`) | `./site.sh build-airflow-docs`, which builds the Airflow documentation with this repository's Sphinx theme through Breeze |
+| [lynx](https://lynx.invisible-island.net/) | `./site.sh check-site-links`. Without lynx the command prints a message but still exits successfully, so check its output rather than its exit code |
+| A checkout of [apache/airflow](https://github.com/apache/airflow) (expected at `../airflow`, or set `AIRFLOW_REPO`) | `./site.sh build-airflow-docs`, which builds the Airflow documentation with this repository's Sphinx theme through Breeze. Breeze runs in Docker, so Docker is needed for this command, though not for the website or the static checks |
 
 You do **not** need `coreutils` or a separate Python or Sphinx installation to build the website.
 (`site.sh lint-css` and `lint-js` use `realpath` when you pass file paths; Linux ships it, and so does recent macOS.)
@@ -222,8 +222,10 @@ This installs Yarn if it is missing, installs the landing pages' Node dependenci
 installs the Docsy theme's Bootstrap and FontAwesome dependencies. It must run on Node 24.15.0 or later, and
 after the submodule is checked out.
 
-Yarn may print a warning that `package-lock.json` was found next to `yarn.lock`. Both files are tracked in the
-repository; the warning is harmless and does not affect the install.
+The install prints several warnings that do not affect the result: Yarn notes that `package-lock.json` was
+found next to `yarn.lock` (both files are tracked in the repository), reports an `eslint-plugin-import` peer
+dependency mismatch, and repeats `Workspaces can only be enabled in private projects`. The build later prints a
+webpack warning about asset size.
 
 ### Build and preview the site
 
@@ -231,6 +233,10 @@ repository; the warning is harmless and does not affect the install.
 ./site.sh build-site              # full site, written to dist/
 ./site.sh preview-landing-pages   # local server with live reload for the landing pages
 ```
+
+Run these from the repository root. The preview is served by webpack-dev-server at <http://localhost:3000>
+(set `PORT` to change it), while Hugo rebuilds `landing-pages/dist` whenever a source file changes. Stop it with
+Ctrl+C.
 
 `build-site` reuses `landing-pages/dist` when it is newer than every source file, and rebuilds otherwise.
 
@@ -243,15 +249,19 @@ In order to manage your local environment for the project, use the `site.sh` scr
 
 `site.sh` provides the following commands.
 
-    build-site            Prepare dist directory with landing pages and documentation
-    preview-landing-pages Starts the web server with preview of the website
-    build-landing-pages   Builds a landing pages
-    prepare-theme         Prepares and copies files needed for the proper functioning of the sphinx theme.
-    install-node-deps     Download all the Node dependencies
-    check-site-links      Checks if the links are correct in the website
-    lint-css              Lint CSS files
-    lint-js               Lint Javascript files
-    help                  Display usage
+    build-site            Prepare dist/ directory with landing pages and docs.
+    preview-landing-pages Start the web server with preview of the landing pages.
+    build-landing-pages   Build the landing pages.
+    prepare-theme         Copy required CSS/JS files from landing pages into the docs theme.
+    build-airflow-docs    Build Airflow docs with this theme (see sphinx_airflow_theme/README.md).
+    install-node-deps     Download all the Node dependencies (including Docsy theme deps).
+    check-site-links      Check to make sure that links are correct in the website.
+    lint-css              Lint CSS files.
+    lint-js               Lint Javascript files.
+    help                  Display usage.
+
+`lint-css` and `lint-js` accept file paths; run them from the repository root, because paths given from another
+directory are not resolved correctly.
 
 ### Static checks
 
@@ -289,7 +299,7 @@ Prek also runs in CI on every pull request, so a change that fails these checks 
 | `error stylelint@18.x: The engine "node" is incompatible with this module. Expected version "^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0"` | Active Node is older than 24.15.0 | `nvm install 24 && nvm use 24`, then check `node -v` |
 | `npm error EEXIST ... /opt/homebrew/bin/yarn` | `npm install --global yarn` collided with a Homebrew-managed `yarn`, typically because the active Node is Homebrew's | Use nvm's Node (`nvm use 24`). Current `site.sh` no longer runs the global install when `yarn` already exists |
 | `The Docsy theme submodule is not checked out`, or `npm error Missing script: "install:theme-deps"` | `landing-pages/site/themes/docsy` is empty | `git submodule update --init --recursive` from the repository root |
-| Hugo fails with `TOCSS-DART: failed to transform "/scss/main.scss"` (for example `unexpected EOF when executing "sass"`, or `sass` not found) | Hugo was run outside `yarn`, or `yarn install` has not been run, so Hugo cannot find the `sass-embedded` executable in `landing-pages/node_modules/.bin` | Run `./site.sh install-node-deps`, then build with `./site.sh build-site` or `yarn run build` in `landing-pages` |
+| Hugo fails with `TOCSS-DART: failed to transform "/scss/main.scss"` (for example `Dart Sass not found; install it or add its location to PATH`, or `unexpected EOF when executing "sass"`) | Hugo was run outside `yarn`, or `yarn install` has not been run, so Hugo cannot find the `sass-embedded` executable in `landing-pages/node_modules/.bin` | Run `./site.sh install-node-deps`, then build with `./site.sh build-site` or `yarn run build` in `landing-pages` |
 | `uv: command not found`, or `Failed to fetch metadata` / a connection error during `build-site` | uv is not installed, or you are offline: `site.sh` downloads the docs version manifest from a public S3 bucket | Install uv (see Prerequisite Tasks) and check your network connection |
 | `which node` shows Homebrew's path although you ran `nvm use` | A new terminal does not remember `nvm use` | Run `nvm use 24` again, or `nvm alias default 24` |
 
