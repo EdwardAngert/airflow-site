@@ -77,24 +77,9 @@ function landing_pages_need_build {
             -type f -newer "${index}" -print -quit) ]]
 }
 
-# Hugo compiles the Docsy SCSS with Dart Sass through `sass --embedded`. `yarn run`
-# puts the pure-JS `sass` from node_modules/.bin first on PATH, which cannot do
-# that and makes Hugo fail with a cryptic "unexpected EOF"; Hugo looks up
-# `dart-sass` first, so require that name (see README.md).
-function ensure_dart_sass_exists {
-    if ! command -v dart-sass &>/dev/null; then
-        echo "Missing 'dart-sass' on PATH: Hugo needs the native Dart Sass to build the site."
-        echo "Install Dart Sass and expose it as 'dart-sass', e.g. on macOS:"
-        # shellcheck disable=SC2016  # print the command literally, for the user to copy
-        echo '  brew install sass/sass/sass && ln -s "$(brew --prefix)/bin/sass" "$(brew --prefix)/bin/dart-sass"'
-        exit 1
-    fi
-}
-
 function ensure_that_website_is_build {
     if landing_pages_need_build; then
         log "The website is not built or out of date. Start building."
-        ensure_dart_sass_exists
         run_command "${MY_DIR}/landing-pages/" yarn run build
         log "The website built."
     fi
@@ -167,7 +152,6 @@ function prepare_packages_metadata {
 
 function build_landing_pages {
     log "Building landing pages"
-    ensure_dart_sass_exists
     run_command "${MY_DIR}/landing-pages/" yarn run index
     prepare_packages_metadata
     run_command "${MY_DIR}/landing-pages/" yarn run build
@@ -263,7 +247,6 @@ if [[ "${CMD}" == "install-node-deps" ]] ; then
 elif [[ "${CMD}" == "preview-landing-pages" ]]; then
     ensure_node_module_exists
     ensure_docsy_theme_deps_exists
-    ensure_dart_sass_exists
     run_command "${MY_DIR}/landing-pages/" yarn run index
     prepare_packages_metadata
     run_command "./landing-pages/" yarn run preview
