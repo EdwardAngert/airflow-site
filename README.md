@@ -56,9 +56,10 @@ The full, step-by-step setup (macOS and Debian/Ubuntu, verification, and trouble
    cd airflow-site
    ```
 
-   If you already cloned without `--recurse-submodules`, run `git submodule update --init --recursive`.
+   If you already cloned without `--recurse-submodules`, step 3 offers to check the submodule out for you, or run
+   `git submodule update --init --recursive`.
 
-3. Install the Node dependencies (installs Yarn if it is missing):
+3. Install the Node dependencies (the script asks before installing Yarn if it is missing):
 
    ```bash
    ./site.sh install-node-deps

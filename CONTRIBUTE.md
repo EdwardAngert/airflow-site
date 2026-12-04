@@ -95,7 +95,7 @@ webpack build for JavaScript. Versions below match what CI uses
 
 | Tool | Needed for |
 |------|------------|
-| [lynx](https://lynx.invisible-island.net/) and bash 4 or later | `./site.sh check-site-links`. The script uses `readarray`/`mapfile`, which the bash 3.2 that ships with macOS lacks (`brew install bash`, then make sure it comes first on `PATH`). Without lynx the command stops with an error |
+| [lynx](https://lynx.invisible-island.net/) | `./site.sh check-site-links`. Without lynx the command stops with an error |
 | A checkout of [apache/airflow](https://github.com/apache/airflow) (expected at `../airflow`, or set `AIRFLOW_REPO`) | `./site.sh build-airflow-docs`, which builds the Airflow documentation with this repository's Sphinx theme through Breeze. Breeze runs in Docker, so Docker is needed for this command, though not for the website or the static checks |
 
 You do **not** need `coreutils` or a separate Python or Sphinx installation to build the website.
@@ -168,10 +168,10 @@ git config --global user.name '<your name>'
 
 #### Yarn
 
-Yarn is installed for you the first time you run `./site.sh install-node-deps`, using
+The first time you run `./site.sh install-node-deps` without Yarn, the script asks whether to install it with
 `npm install --global yarn`. This works without `sudo` when Node comes from nvm. If you prefer to install
-it yourself, run `npm install --global yarn` (or `brew install yarn` on macOS) before the next step;
-`site.sh` skips the install when `yarn` is already on your `PATH`.
+it yourself, run `npm install --global yarn` (or `brew install yarn` on macOS) first; `site.sh` skips the
+question when `yarn` is already on your `PATH`.
 
 #### Sass
 
@@ -180,6 +180,16 @@ Hugo compiles SCSS with Dart Sass. The repository gets it from the
 `landing-pages` that ships a prebuilt Dart Sass for your platform, so `yarn install` is all that is needed.
 Because the Sass executable (and PostCSS) live in `landing-pages/node_modules/.bin`, run Hugo through
 `./site.sh` or `yarn run` in `landing-pages`, not by calling `hugo` directly in `landing-pages/site`.
+
+#### What `site.sh` checks and asks
+
+Before a command that needs them, `site.sh` checks Node, Hugo and `uv`. If anything is missing or too old it
+lists every problem at once, with the command that fixes it, and stops. It never installs those tools.
+
+It asks before it changes anything else on your machine: it offers to check out the Docsy submodule and to
+install Yarn, and does nothing if you answer no. In CI (when `CI` is set), or when you set
+`SITE_SH_ASSUME_YES=1`, it answers yes without asking. With no terminal to ask on (for example in a script),
+it answers no and prints what to run.
 
 #### Verify your tools
 
@@ -203,8 +213,8 @@ git clone --recurse-submodules git@github.com:<your-github-user>/airflow-site.gi
 cd airflow-site
 ```
 
-If you cloned without that flag, or the `landing-pages/site/themes/docsy` directory is empty, run this
-from the repository root:
+If you cloned without that flag, or the `landing-pages/site/themes/docsy` directory is empty,
+`./site.sh install-node-deps` offers to check it out for you. You can also run this from the repository root:
 
 ```bash
 git submodule update --init --recursive
@@ -218,9 +228,9 @@ From the repository root, run:
 ./site.sh install-node-deps
 ```
 
-This installs Yarn if it is missing, installs the landing pages' Node dependencies with `yarn install`, and
-installs the Docsy theme's Bootstrap and FontAwesome dependencies. It must run on Node 24.15.0 or later, and
-after the submodule is checked out.
+This offers to install Yarn if it is missing, installs the landing pages' Node dependencies with `yarn install`,
+and installs the Docsy theme's Bootstrap and FontAwesome dependencies. It must run on Node 24.15.0 or later, and
+after the submodule is checked out; if it is not, the script offers to check it out for you.
 
 The install prints several warnings that do not affect the result: Yarn notes that `package-lock.json` was
 found next to `yarn.lock` (both files are tracked in the repository), reports an `eslint-plugin-import` peer
@@ -295,11 +305,12 @@ Prek also runs in CI on every pull request, so a change that fails these checks 
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
-| `error stylelint@18.x: The engine "node" is incompatible with this module. Expected version "^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0"` | Active Node is older than 24.15.0 | `nvm install 24 && nvm use 24`, then check `node -v` |
+| `Node.js <version> is too old for this site's dependencies` from `site.sh`, or `error stylelint@18.x: The engine "node" is incompatible with this module` from yarn | Active Node is older than 24.15.0 | `nvm install 24 && nvm use 24`, then check `node -v` |
 | `npm error EEXIST ... /opt/homebrew/bin/yarn` | `npm install --global yarn` collided with a Homebrew-managed `yarn`, typically because the active Node is Homebrew's | Use nvm's Node (`nvm use 24`). Current `site.sh` no longer runs the global install when `yarn` already exists |
-| `The Docsy theme submodule is not checked out`, or `npm error Missing script: "install:theme-deps"` | `landing-pages/site/themes/docsy` is empty | `git submodule update --init --recursive` from the repository root |
+| `The Docsy theme submodule is not checked out`, or `npm error Missing script: "install:theme-deps"` | `landing-pages/site/themes/docsy` is empty | Answer `y` when `site.sh` offers to check it out, or run `git submodule update --init --recursive` from the repository root |
 | Hugo fails with `TOCSS-DART: failed to transform "/scss/main.scss"` (for example `Dart Sass not found; install it or add its location to PATH`, or `unexpected EOF when executing "sass"`) | Hugo was run outside `yarn`, or `yarn install` has not been run, so Hugo cannot find the `sass-embedded` executable in `landing-pages/node_modules/.bin` | Run `./site.sh install-node-deps`, then build with `./site.sh build-site` or `yarn run build` in `landing-pages` |
-| `uv: command not found`, or `Failed to fetch metadata` / a connection error during `build-site` | uv is not installed, or you are offline: `site.sh` downloads the docs version manifest from a public S3 bucket | Install uv (see Prerequisite Tasks) and check your network connection |
+| `uv is not installed` when starting a build | uv is missing; `site.sh` uses it to run the script that downloads the docs version manifest | Install uv with the command the message prints (see Prerequisite Tasks) |
+| `WARNING: could not download the docs version manifest` | You are offline, or the manifest's S3 bucket is unreachable | The build still finishes. The docs version selector keeps the manifest from your last successful build, or lists no versions if there was none; run the build again online to refresh it. In CI the same failure fails the build |
 | `which node` shows Homebrew's path although you ran `nvm use` | A new terminal does not remember `nvm use` | Run `nvm use 24` again, or `nvm alias default 24` |
 
 ### How to add a new blogpost

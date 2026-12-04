@@ -14,6 +14,12 @@ Docker is not needed to build the site or run the static checks. Building the Ai
 
 - Check out the Docsy submodule first (the site cannot build without it):
   `git submodule update --init --recursive`
+
+`site.sh` checks Node, Hugo and `uv` before the commands that need them and stops with the fix if one is
+missing. It asks before checking out the submodule or installing Yarn; an agent session has no terminal to
+ask on, so the script answers no and prints the command to run. Set `SITE_SH_ASSUME_YES=1` to let it proceed.
+Builds download the docs version manifest; offline, a local build warns and keeps the last copy (or an empty
+one), and CI fails.
 - Install prek: `uv tool install prek`
 - Enable commit hooks: `prek install`
 
