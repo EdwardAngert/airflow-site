@@ -76,9 +76,6 @@
     "node": ">=22.0.0",
     "npm": ">=10.0.0"
   },
-  "resolutions": {
-    "natives": "1.1.6"
-  },
   "stylelint": {
     "extends": [
       "stylelint-config-standard-scss"
