@@ -26,7 +26,10 @@ function redraw_progress_bar { # int barsize, int base, int current, int top
     local current=$3
     local top=$4
     local j=0
-    local progress=$(( (barsize * (current - base)) / (top - base ) ))
+    # With a single item top equals base; avoid dividing by zero (which silently skipped every check).
+    local span=$(( top - base ))
+    if (( span < 1 )); then span=1; fi
+    local progress=$(( (barsize * (current - base)) / span ))
     echo -n "["
     for ((j=0; j < progress; j++)) ; do echo -n '='; done
     echo -n '=>'
@@ -58,18 +61,29 @@ fi
 
 mkdir -pv "${DIST_DIR}"
 
-readarray -d '' pages < <(find "${DIST_DIR}" -name '*.html' -print0)
+# This script avoids readarray/mapfile and bare empty-array expansions so that it also runs on
+# bash 3.2, the version that ships with macOS.
+pages=()
+while IFS= read -r -d '' page; do
+    pages+=("${page}")
+done < <(find "${DIST_DIR}" -name '*.html' -print0)
 echo "Found ${#pages[@]} HTML files."
 
 echo "Searching links."
-mapfile -t links < <(printf '%s\n' "${pages[@]}" | xargs -n 1 lynx -listonly -nonumbers -dump | grep -v " ")
-mapfile -t external_links < <(printf '%s\n' "${links[@]}" | grep "^https\?://" | grep -v "http://localhost" | grep -v "http://link/" | sort | uniq)
+links=()
+while IFS= read -r link; do
+    links+=("${link}")
+done < <(printf '%s\n' ${pages[@]+"${pages[@]}"} | xargs -n 1 lynx -listonly -nonumbers -dump | grep -v " " || true)
+external_links=()
+while IFS= read -r link; do
+    external_links+=("${link}")
+done < <(printf '%s\n' ${links[@]+"${links[@]}"} | grep "^https\?://" | grep -v "http://localhost" | grep -v "http://link/" | sort | uniq || true)
 echo "Found ${#links[@]} links including ${#external_links[@]} unique external links."
 
 echo "Checking links."
 invalid_links=()
 i=1
-for external_link in "${external_links[@]}"
+for external_link in ${external_links[@]+"${external_links[@]}"}
 do
     redraw_progress_bar 50 1 $i ${#external_links[@]}
 
