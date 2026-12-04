@@ -17,7 +17,10 @@
  under the License.
 */}}
 
-    {{ $url := printf "https://github.com/apache/airflow-site/edit/main/landing-pages/site/content/%s/%s" $.Site.Language.Lang .Path }}
+    {{/* Use the real source file path (e.g. docs/_index.md); .Path has no file name or extension in newer Hugo versions. */}}
+    {{ $path := .Path }}
+    {{ with .File }}{{ $path = .Path }}{{ end }}
+    {{ $url := printf "https://github.com/apache/airflow-site/edit/main/landing-pages/site/content/%s/%s" $.Site.Language.Lang $path }}
     <a href={{ $url }}>
         {{ partial "buttons/button-with-icon" (dict "text" "Suggest a change on this page" "class" "button-fixed") }}
     </a>

@@ -4,12 +4,10 @@
 
 - [Contributor Guide](#contributor-guide)
 - [Working with the project](#working-with-the-project)
-- [How to release new documentation](#how-to-release-new-documentation)
 - [Publish site on Apache server (CI/CD)](#publish-site-on-apache-server-cicd)
 - [Publish site on Apache server (manual way)](#publish-site-on-apache-server-manual-way)
   - [Prerequisite tasks](#prerequisite-tasks)
   - [Instruction](#instruction)
-- [Release and publish documentation in one go](#release-and-publish-documentation-in-one-go)
 - [Additional tips:](#additional-tips)
   - [Using VM on GCP](#using-vm-on-gcp)
   - [Use RAM disk for build](#use-ram-disk-for-build)
@@ -41,7 +39,6 @@ Contributor Guide
 ```
 .
 ├── dist
-├── docs-archive
 ├── landing-pages
 │   ├── dist
 │   ├── site
@@ -80,99 +77,200 @@ be done by the site.sh script
 
 ### Prerequisite Tasks
 
-The following applications must be installed to use the project:
+The website is a [Hugo](https://gohugo.io) site that uses the [Docsy](https://www.docsy.dev) theme, plus a small
+webpack build for JavaScript. Versions below match what CI uses
+(see [`.github/workflows/build.yml`](.github/workflows/build.yml)).
 
-* git
-* docker (for the shell language linter)
-* Node 24
-* Yarn
-* Hugo >= 0.170.0 (the version used in CI)
-* Dart Sass, available on `PATH` as `dart-sass` (see below)
+**Required to build and preview the site:**
 
-It is also worth adding SSH keys for the `github.com` server to trusted ones. It is necessary to clone repositories. You can do this using following command:
-```bash
-ssh-keyscan -t rsa -H github.com >> ~/.ssh/known_hosts
-```
+| Tool | Version | Why it is needed |
+|------|---------|------------------|
+| git | any recent | clone the repository; the Docsy theme is a git submodule |
+| Node.js and npm | 24.15.0 or later (CI uses 24) | webpack build and Hugo's PostCSS step; stylelint 18 rejects Node 24 releases before 24.15.0 |
+| Yarn (classic, 1.x) | any 1.x | the repository's lockfile is `landing-pages/yarn.lock` |
+| Hugo | 0.170.0 or later | generates the site. Hugo compiles the site's SCSS through the `sass-embedded` npm package, which `yarn install` provides, so no separate Sass install is needed |
+| [uv](https://docs.astral.sh/uv/) and internet access | any recent | `site.sh` runs `.github/scripts/dump-docs-packages-metadata.py` through `uv run`, which downloads the docs version manifest (`packages-metadata.json`) that powers the version selector. uv installs Python and the script's dependencies itself, so you do not need a separate Python |
 
-**Debian installation**
+**Required only for specific tasks:**
 
-To install git on Debian, run the following command:
-```bash
-sudo apt install git -y
-```
+| Tool | Needed for |
+|------|------------|
+| [lynx](https://lynx.invisible-island.net/) | `./site.sh check-site-links`. Without lynx the command stops with an error |
+| A checkout of [apache/airflow](https://github.com/apache/airflow) (expected at `../airflow`, or set `AIRFLOW_REPO`) | `./site.sh build-airflow-docs`, which builds the Airflow documentation with this repository's Sphinx theme through Breeze. Breeze runs in Docker, so Docker is needed for this command, though not for the website or the static checks |
 
-To install docker, run the following command:
-```bash
-curl -fsSL https://get.docker.com -o get-docker.sh && sh get-docker.sh
-sudo usermod -aG docker $USER
-```
+You do **not** need `coreutils` or a separate Python or Sphinx installation to build the website.
+(`site.sh lint-css` and `lint-js` use `realpath` when you pass file paths; Linux ships it, and so does recent macOS.)
 
-Git must have commit author information configured, run these commands
+Git must know your commit author information:
+
 ```bash
 git config --global user.email '<your.email@example.com>'
-git config --global user.name '<you name>'
+git config --global user.name '<your name>'
 ```
 
-To install Node 24, first install the [Node version manager](https://github.com/nvm-sh/nvm), `nvm`. Then, install Node 24 with these commands:
+#### macOS
+
+1. Install the Xcode Command Line Tools (this provides git) and [Homebrew](https://brew.sh):
+
+   ```bash
+   xcode-select --install
+   ```
+
+2. Install Hugo and uv:
+
+   ```bash
+   brew install hugo uv
+   ```
+
+3. Install Node with [nvm](https://github.com/nvm-sh/nvm) rather than Homebrew, so global npm installs
+   (Yarn) never need `sudo` and never collide with Homebrew-managed files:
+
+   ```bash
+   nvm install 24
+   nvm use 24
+   ```
+
+   `nvm install 24` installs the newest 24.x release. Do not rely on an already-installed `24.x`:
+   releases before 24.15.0 fail the stylelint engine check.
+
+   If you have both nvm and a Homebrew Node, `which -a node` lists them in `PATH` order, and `node -v` shows
+   the one that is active. Run `nvm use 24` in every new terminal, or make it the default once with
+   `nvm alias default 24`.
+
+#### Debian / Ubuntu
+
+1. Install git:
+
+   ```bash
+   sudo apt install git -y
+   ```
+
+2. Install Node with [nvm](https://github.com/nvm-sh/nvm):
+
+   ```bash
+   nvm install 24
+   nvm use 24
+   ```
+
+3. Install uv:
+
+   ```bash
+   curl -LsSf https://astral.sh/uv/install.sh | sh
+   ```
+
+4. Install Hugo. Debian's packaged Hugo is too old. Download the `hugo_<version>_linux-amd64.tar.gz` archive
+   from the [Hugo releases page](https://github.com/gohugoio/hugo/releases) (use the version pinned in CI)
+   and put the `hugo` binary on your `PATH`:
+
+   ```bash
+   sudo tar -xzf hugo_<version>_linux-amd64.tar.gz -C /usr/local/bin hugo
+   ```
+
+#### Yarn
+
+The first time you run `./site.sh install-node-deps` without Yarn, the script asks whether to install it with
+`npm install --global yarn`. This works without `sudo` when Node comes from nvm. If you prefer to install
+it yourself, run `npm install --global yarn` (or `brew install yarn` on macOS) first; `site.sh` skips the
+question when `yarn` is already on your `PATH`.
+
+#### Sass
+
+Hugo compiles SCSS with Dart Sass. The repository gets it from the
+[`sass-embedded`](https://www.npmjs.com/package/sass-embedded) npm package, a dev dependency of
+`landing-pages` that ships a prebuilt Dart Sass for your platform, so `yarn install` is all that is needed.
+Because the Sass executable (and PostCSS) live in `landing-pages/node_modules/.bin`, run Hugo through
+`./site.sh` or `yarn run` in `landing-pages`, not by calling `hugo` directly in `landing-pages/site`.
+
+#### What `site.sh` checks and asks
+
+Before a command that needs them, `site.sh` checks Node, Hugo and `uv`. If anything is missing or too old it
+lists every problem at once, with the command that fixes it, and stops. It never installs those tools.
+
+It asks before it changes anything else on your machine: it offers to check out the Docsy submodule and to
+install Yarn, and does nothing if you answer no. In CI (when `CI` is set), or when you set
+`SITE_SH_ASSUME_YES=1`, it answers yes without asking. With no terminal to ask on (for example in a script),
+it answers no and prints what to run.
+
+#### Verify your tools
+
+All of these must succeed before you continue:
 
 ```bash
-nvm install 24
-nvm use 24
+git --version
+node -v          # v24.15.0 or later
+hugo version     # v0.170.0 or later
+uv --version
 ```
 
-To install yarn, run the following command:
-```bash
-npm install -g yarn
-```
+### Clone repository
 
-Debian's packaged Hugo is usually too old; install the `hugo_<version>_linux-amd64.deb` package from the
-[Hugo releases page](https://github.com/gohugoio/hugo/releases) instead.
-
-To verify your Hugo version meets the requirement (>= 0.170.0), run:
-```bash
-hugo version
-```
-
-**Dart Sass**
-
-The Docsy theme compiles its styles with [Dart Sass](https://sass-lang.com/dart-sass/). Hugo must find it
-under the name `dart-sass`: the build runs through `yarn`, which puts the pure-JavaScript `sass` package
-from `node_modules/.bin` first on `PATH`, and Hugo cannot use that one. On Debian, download the
-`dart-sass-<version>-linux-x64.tar.gz` archive from the [Dart Sass releases page](https://github.com/sass/dart-sass/releases)
-and link its `sass` script as `dart-sass`; on macOS, after `brew install sass/sass/sass`, run:
+Fork [apache/airflow-site](https://github.com/apache/airflow-site) on GitHub and clone your fork. Pass
+`--recurse-submodules`, because the Docsy theme (`landing-pages/site/themes/docsy`) is a git submodule
+and the site cannot build without it:
 
 ```bash
-ln -s "$(brew --prefix)/bin/sass" "$(brew --prefix)/bin/dart-sass"
+git clone --recurse-submodules git@github.com:<your-github-user>/airflow-site.git
+cd airflow-site
 ```
 
-**macOS installation**
-
-To install git on macOS, install the XCode Command Line Tools with the following command:
-```bash
-xcode-select --install
-```
-
-Then, install [Homebrew](https://brew.sh). Once that has completed, you can install Hugo and Dart Sass:
-```bash
-brew install hugo sass/sass/sass
-```
-
-To verify your Hugo version meets the requirement (>= 0.170.0), run:
-```bash
-hugo version
-```
-
-To install Node 24, first install the [Node version manager](https://github.com/nvm-sh/nvm), `nvm`. Then, install Node 24 with these commands:
+If you cloned without that flag, or the `landing-pages/site/themes/docsy` directory is empty,
+`./site.sh install-node-deps` offers to check it out for you. You can also run this from the repository root:
 
 ```bash
-nvm install 24
-nvm use 24
+git submodule update --init --recursive
 ```
 
-To install Yarn, run the following command:
+### Install dependencies
+
+From the repository root, run:
+
 ```bash
-brew install yarn
+./site.sh install-node-deps
 ```
+
+This offers to install Yarn if it is missing, installs the landing pages' Node dependencies with `yarn install`,
+and installs the Docsy theme's Bootstrap and FontAwesome dependencies. It must run on Node 24.15.0 or later, and
+after the submodule is checked out; if it is not, the script offers to check it out for you.
+
+The install prints several warnings that do not affect the result: Yarn notes that `package-lock.json` was
+found next to `yarn.lock` (both files are tracked in the repository), reports an `eslint-plugin-import` peer
+dependency mismatch, and repeats `Workspaces can only be enabled in private projects`. The build later prints a
+webpack warning about asset size.
+
+### Build and preview the site
+
+```bash
+./site.sh build-site              # full site, written to dist/
+./site.sh preview-landing-pages   # local server with live reload for the landing pages
+```
+
+Run these from the repository root. The preview is served by webpack-dev-server at <http://localhost:3000>
+(set `PORT` to change it), while Hugo rebuilds `landing-pages/dist` whenever a source file changes. Stop it with
+Ctrl+C.
+
+`build-site` reuses `landing-pages/dist` when it is newer than every source file, and rebuilds otherwise.
+
+To work on the Sphinx documentation theme, see the
+[Sphinx Airflow theme's readme file](sphinx_airflow_theme/README.md).
+
+### Use `site.sh` script
+
+In order to manage your local environment for the project, use the `site.sh` script.
+
+`site.sh` provides the following commands.
+
+    build-site            Prepare dist/ directory with landing pages and docs.
+    preview-landing-pages Start the web server with preview of the landing pages.
+    build-landing-pages   Build the landing pages.
+    prepare-theme         Copy required CSS/JS files from landing pages into the docs theme.
+    build-airflow-docs    Build Airflow docs with this theme (see sphinx_airflow_theme/README.md).
+    install-node-deps     Download all the Node dependencies (including Docsy theme deps).
+    check-site-links      Check to make sure that links are correct in the website.
+    lint-css              Lint CSS files.
+    lint-js               Lint Javascript files.
+    help                  Display usage.
+
+`lint-css` and `lint-js` accept file paths, relative to the directory you run them from.
 
 ### Static checks
 
@@ -201,32 +299,19 @@ To run all checks on all files, enter:
 prek run --all-files
 ```
 
-Prek check results are also attached to your PR through integration with Travis CI.
+Prek also runs in CI on every pull request, so a change that fails these checks cannot be merged.
 
-### Clone repository
+### Troubleshooting
 
-To clone repository from github.com to local disk, run following command
-
-```bash
-git clone git@github.com:apache/airflow-site.git
-git submodule update --init --recursive
-```
-
-### Use `site.sh` script
-
-In order to manage your local environment for the project, use the `site.sh` script.
-
-`site.sh` provides the following commands.
-
-    build-site            Prepare dist directory with landing pages and documentation
-    preview-landing-pages Starts the web server with preview of the website
-    build-landing-pages   Builds a landing pages
-    prepare-theme         Prepares and copies files needed for the proper functioning of the sphinx theme.
-    install-node-deps     Download all the Node dependencies
-    check-site-links      Checks if the links are correct in the website
-    lint-css              Lint CSS files
-    lint-js               Lint Javascript files
-    help                  Display usage
+| Symptom | Cause | Fix |
+|---------|-------|-----|
+| `Node.js <version> is too old for this site's dependencies` from `site.sh`, or `error stylelint@18.x: The engine "node" is incompatible with this module` from yarn | Active Node is older than 24.15.0 | `nvm install 24 && nvm use 24`, then check `node -v` |
+| `npm error EEXIST ... /opt/homebrew/bin/yarn` | `npm install --global yarn` collided with a Homebrew-managed `yarn`, typically because the active Node is Homebrew's | Use nvm's Node (`nvm use 24`). Current `site.sh` no longer runs the global install when `yarn` already exists |
+| `The Docsy theme submodule is not checked out`, or `npm error Missing script: "install:theme-deps"` | `landing-pages/site/themes/docsy` is empty | Answer `y` when `site.sh` offers to check it out, or run `git submodule update --init --recursive` from the repository root |
+| Hugo fails with `TOCSS-DART: failed to transform "/scss/main.scss"` (for example `Dart Sass not found; install it or add its location to PATH`, or `unexpected EOF when executing "sass"`) | Hugo was run outside `yarn`, or `yarn install` has not been run, so Hugo cannot find the `sass-embedded` executable in `landing-pages/node_modules/.bin` | Run `./site.sh install-node-deps`, then build with `./site.sh build-site` or `yarn run build` in `landing-pages` |
+| `uv is not installed` when starting a build | uv is missing; `site.sh` uses it to run the script that downloads the docs version manifest | Install uv with the command the message prints (see Prerequisite Tasks) |
+| `WARNING: could not download the docs version manifest` | You are offline, or the manifest's S3 bucket is unreachable | The build still finishes. The docs version selector keeps the manifest from your last successful build, or lists no versions if there was none; run the build again online to refresh it. In CI the same failure fails the build |
+| `which node` shows Homebrew's path although you ran `nvm use` | A new terminal does not remember `nvm use` | Run `nvm use 24` again, or `nvm alias default 24` |
 
 ### How to add a new blogpost
 
@@ -424,91 +509,6 @@ If your meetup group isn't on the list, add it following the format of existing 
   ```
 
 
-# How to release new documentation
-
-Building documentation for the Apache Airflow project also requires Python3.6 with pip and graphviz. You also need to have additional `apache/airflow` repository available.
-
-### Prerequisite Tasks
-
-You should install and set up all software from "Working with the project/Prerequisite tasks" section.
-
-The following additional application must be installed to use the project:
-
-* python3.6 or newer
-* pip
-* graphviz
-
-**Debian installation:**
-
-To install graphviz, pip for Debian, run following commands:
-```bash
-sudo apt install graphviz python3-pip -y
-```
-
-You should also add `$HOME/.local/bin` to `$PATH`, run following command:
-```bash
-export PATH=$HOME/.local/bin:$PATH;
-```
-
-
-### Clone repositories
-
-It is necessary to configure 2 variables that point to directories with repositories and one that describe current Airflow version. The next steps will assume that these variables are available.
-```bash
-AIRFLOW_REPO=$HOME/airflow
-AIRFLOW_SITE_REPO=$HOME/airflow-site
-AIRFLOW_VERSION=1.10.9
-```
-
-```bash
-git clone git@github.com:apache/airflow.git "${AIRFLOW_REPO}"
-git clone git@github.com:apache/airflow-site.git "${AIRFLOW_SITE_REPO}"
-
-cd "${AIRFLOW_SITE_REPO}" && git submodule update --init --recursive
-```
-
-### Instruction
-
-To release a new documentation, follow these steps:
-
-1.  To prepare and install Sphinx theme, run following commands:
-    ```bash
-    cd "${AIRFLOW_SITE_REPO}" && bash site.sh build-site
-    cd "${AIRFLOW_SITE_REPO}" && bash site.sh prepare-theme
-    cd "${AIRFLOW_SITE_REPO}/sphinx_airflow_theme" && pip3 install -e .
-    ```
-2.  To build documentation, run following commands:
-    ```bash
-    cd "${AIRFLOW_REPO}" && git checkout "${AIRFLOW_VERSION}"
-    cd "${AIRFLOW_REPO}" && breeze build-docs
-    ```
-
-3.  Copy generated files from `${AIRFLOW_REPO}/docs/_build/html` to `${AIRFLOW_SITE_REPO}/docs-archive/<version>/`
-
-    ```bash
-    mkdir -p "${AIRFLOW_SITE_REPO}/docs-archive/${AIRFLOW_VERSION}"
-    cp -r "${AIRFLOW_REPO}/docs/_build/html/." "${AIRFLOW_SITE_REPO}/docs-archive/${AIRFLOW_VERSION}"
-    ```
-
-    You can also mark the release as the latest stable version:
-
-    ```bash
-    echo "${AIRFLOW_VERSION}" > "${AIRFLOW_SITE_REPO}/docs-archive/stable.txt"
-    ```
-
-4.  Make a commit with generated documentation only.
-
-    ```bash
-    cd "${AIRFLOW_SITE_REPO}" && git checkout -b "docs-for-${AIRFLOW_VERSION}"
-    cd "${AIRFLOW_SITE_REPO}" && git add .
-    cd "${AIRFLOW_SITE_REPO}" && git commit -m "Docs for ${AIRFLOW_VERSION}"
-    ```
-5. To send changes to the remote server:
-
-    ```bash
-    cd "${AIRFLOW_SITE_REPO}" && git push origin "docs-for-${AIRFLOW_VERSION}"
-    ```
-
 # Publish site on Apache server (CI/CD)
 
 Github Action has been configured to automatically publish artifacts for pull requests, so you can preview changes.
@@ -574,64 +574,6 @@ Git worktree does not work properly with repositories that have submodules. Ther
     ```bash
     cd "${AIRFLOW_SITE_ASF_SITE_REPO}" && git push origin asf-site
     ```
-
-# Release and publish documentation in one go
-
-###  Prerequisite tasks
-
-You must have the software discussed in "Working with the project/Prerequisite tasks" and  "How to release new documentation" section installed.
-
-### Instruction
-
-It is necessary to configure 3 variables that point to directories with repositories and one that describe current Airflow version. The next steps will assume that these variables are available.
-```bash
-AIRFLOW_REPO=$HOME/airflow
-AIRFLOW_SITE_REPO=$HOME/airflow-site
-AIRFLOW_SITE_REPO_ASF_SITE=$HOME/airflow-site
-AIRFLOW_VERSION=1.10.9
-```
-
-Run following commands to do a lot of magic in one go.
-```bash
-# Clone repository
-git clone git@github.com:apache/airflow.git "${AIRFLOW_REPO}"
-cd "${AIRFLOW_REPO}" && git checkout "${AIRFLOW_VERSION}"
-git clone git@github.com:apache/airflow-site.git "${AIRFLOW_SITE_REPO}"
-cd "${AIRFLOW_SITE_REPO}" && git submodule update --init --recursive
-cd "${AIRFLOW_SITE_REPO}" && git checkout -b "docs-${AIRFLOW_VERSION}"
-git clone git@github.com:apache/airflow-site.git "${AIRFLOW_SITE_ASF_SITE_REPO}"
-cd "${AIRFLOW_SITE_ASF_SITE_REPO}" && git checkout asf-site
-
-# Install Python dependencies for Airflow
-cd "${AIRFLOW_REPO}" && git checkout 1.10.9 && pip3 install  -e .[doc]
-
-# Build image for site environment
-cd "${AIRFLOW_SITE_REPO}" && bash site.sh build-image
-
-# Install themes
-cd "${AIRFLOW_SITE_REPO}" && bash site.sh build-site
-cd "${AIRFLOW_SITE_REPO}" && bash site.sh prepare-theme
-cd "${AIRFLOW_SITE_REPO}/sphinx_airflow_theme/" && pip3 install -e .
-
-# Build docs
-cd "${AIRFLOW_REPO}/docs/" && bash build.sh
-
-# Copy docs
-rm -rf "${AIRFLOW_SITE_REPO}/docs-archive/${AIRFLOW_VERSION}"
-mv "${AIRFLOW_REPO}/docs/_build/html" "${AIRFLOW_SITE_REPO}/docs-archive/${AIRFLOW_VERSION}"
-
-# Set current version as stable
-echo "${AIRFLOW_VERSION}" > "${AIRFLOW_SITE_REPO}/docs-archive/stable.txt"
-
-# Create commit
-cd "${AIRFLOW_SITE_REPO}" && git add .
-cd "${AIRFLOW_SITE_REPO}" && git commit -m 'Docs for ${AIRFLOW_VERSION}'
-
-# Push new documentation
-cd "${AIRFLOW_SITE_REPO}" && git push origin origin
-```
-
-Once it is accepted and merged, wait for Github Action build to publish the changes.
 
 # Additional tips:
 

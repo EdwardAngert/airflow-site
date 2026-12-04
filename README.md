@@ -27,7 +27,6 @@ The repository of Apache Airflow can be found [here](https://github.com/apache/a
 
 # General directory structure
 
-- docs-archive - directory containing archived documentation versions and shell script generating docs index,
 - landing-pages - directory containing the source code of landing pages,
 - license-templates - directory containing license templates,
 - sphinx_airflow_theme - directory containing source code of sphinx theme for Apache Airflow documentation site.
@@ -36,31 +35,42 @@ For more detailed description of directory structure, please refer to [contribut
 
 # Getting started
 
-If you're a Macbook user, first install `coreutils`.
+The full, step-by-step setup (macOS and Debian/Ubuntu, verification, and troubleshooting) is in the
+[contributor's guide](CONTRIBUTE.md#prerequisite-tasks). In short:
 
-`brew install coreutils`
+1. Install git, Node.js 24.15.0 or later (use [nvm](https://github.com/nvm-sh/nvm)), Hugo >= 0.170.0 and
+   [uv](https://docs.astral.sh/uv/). On macOS:
 
----
+   ```bash
+   brew install hugo uv
+   nvm install 24 && nvm use 24
+   ```
 
-The Docsy theme required for the site to work properly is included as a git submodule.
+   Sass is installed with the Node dependencies (step 3); there is nothing separate to install.
 
-This means that after you already cloned the repository, you need to update submodules
+2. Clone the repository **with its submodules**. The Docsy theme is a git submodule and the site cannot
+   build without it:
 
-```bash
-git submodule update --init --recursive
-```
----
+   ```bash
+   git clone --recurse-submodules git@github.com:<your-github-user>/airflow-site.git
+   cd airflow-site
+   ```
 
-In order to build the site locally,
-1. Install [Node.js](https://nodejs.org/en/download) 24 and NPM.
-2. Make sure you have [HUGO](https://gohugo.io/installation/) >= 0.170.0 installed. You're recommended to install the version that is being used in the [CI build](.github/workflows/build.yml) job (see the "Install Hugo" step).
-3. Install [Dart Sass](https://sass-lang.com/dart-sass/) and make it available on `PATH` as `dart-sass`
-   (Hugo checks that name before `sass`, so the JavaScript `sass` from `node_modules/.bin` can't shadow it).
-   On macOS: `brew install sass/sass/sass && ln -s "$(brew --prefix)/bin/sass" "$(brew --prefix)/bin/dart-sass"`.
-   See [CONTRIBUTE.md](CONTRIBUTE.md) for other platforms.
-4. Run script `<ROOT DIRECTORY>/site.sh build-site`.
+   If you already cloned without `--recurse-submodules`, step 3 offers to check the submodule out for you, or run
+   `git submodule update --init --recursive`.
 
-In order to preview landing pages, run script `<ROOT DIRECTORY>/site.sh preview-landing-pages`.
+3. Install the Node dependencies (the script asks before installing Yarn if it is missing):
+
+   ```bash
+   ./site.sh install-node-deps
+   ```
+
+4. Build the site, or preview the landing pages:
+
+   ```bash
+   ./site.sh build-site
+   ./site.sh preview-landing-pages
+   ```
 
 In order to work with documentation theme, please refer to
 [Sphinx Airflow theme's readme file](sphinx_airflow_theme/README.md).

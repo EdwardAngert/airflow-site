@@ -5,25 +5,50 @@
 
 ## Environment Setup
 
+Building the site needs git, Node.js 24.15 or later, Yarn 1.x, Hugo 0.170.0 or later, `uv` and network
+access (`site.sh` downloads the docs version manifest). Versions, install steps for macOS and
+Debian/Ubuntu, and troubleshooting are in [CONTRIBUTE.md](CONTRIBUTE.md#prerequisite-tasks).
+Sass comes from the `sass-embedded` npm package, so there is nothing separate to install for it.
+Docker is not needed to build the site or run the static checks. Building the Airflow docs with
+`./site.sh build-airflow-docs` runs Breeze, which uses it.
+
+- Check out the Docsy submodule first (the site cannot build without it):
+  `git submodule update --init --recursive`
+
+`site.sh` checks Node, Hugo and `uv` before the commands that need them and stops with the fix if one is
+missing. It asks before checking out the submodule or installing Yarn; an agent session has no terminal to
+ask on, so the script answers no and prints the command to run. Set `SITE_SH_ASSUME_YES=1` to let it proceed.
+Builds download the docs version manifest; offline, a local build warns and keeps the last copy (or an empty
+one), and CI fails.
 - Install prek: `uv tool install prek`
 - Enable commit hooks: `prek install`
 
 ## Commands
 
-- **Run static checks:** `prek run --from-ref <target_branch> --stage pre-commit`
-- **Run manual (slower) checks:** `prek run --from-ref <target_branch> --stage manual`
+- **Run static checks:** `prek run --from-ref <target_branch> --stage pre-commit` (use the remote-tracking branch, such as `upstream/main`, if there is no local `main`)
 - **Run all checks on all files:** `prek run --all-files`
+- **Install node dependencies (run once, after the submodule is checked out):** `./site.sh install-node-deps`
 - **Build the site:** `./site.sh build-site`
+- **Preview the landing pages:** `./site.sh preview-landing-pages`
 - **Prepare theme:** `./site.sh prepare-theme`
-- **Install node dependencies:** `./site.sh install-node-deps`
+- **Build Airflow docs with this theme:** `./site.sh build-airflow-docs` (needs an `apache/airflow` checkout at `../airflow`, or `AIRFLOW_REPO`, and Docker)
+
+Run Hugo through `./site.sh` or `yarn run` in `landing-pages`, not by calling `hugo` directly: Sass and
+PostCSS are found in `landing-pages/node_modules/.bin`.
 
 ## Repository Structure
 
 - `landing-pages/` — Hugo-based landing pages (HTML, SCSS, JS)
-  - `site/themes/docsy/` — Docsy theme submodule; the theme itself is in `theme/` (deps: `npm run install:theme-deps`)
-- `sphinx_airflow_theme/` — Sphinx theme package for Airflow documentation
+  - `site/content/en/` — page content (Markdown)
+  - `site/layouts/` — Hugo templates; `site/assets/scss/` — styles
+  - `site/themes/docsy/` — Docsy theme submodule; the theme itself is in `theme/` (deps: `npm run install:theme-deps`). Do not edit it.
+  - `yarn.lock` is the canonical lockfile; `package-lock.json` is also tracked, and Dependabot updates both
+- `sphinx_airflow_theme/` — Sphinx theme package used to render the Airflow documentation, which is built in
+  the `apache/airflow` repository. CI publishes it as a wheel that `apache/airflow` pins. A prek hook bumps
+  its version when files in this directory change; its CSS/JS come from the landing-pages build via `./site.sh prepare-theme`
   - `demo/` — theme demo site
-- `.github/workflows/` — CI workflows (build, dependabot)
+- `.github/workflows/` — CI workflows (build, ASF allowlist check, staging reset); `.github/dependabot.yml` configures Dependabot
+- `.github/scripts/` — helper scripts run by `site.sh` and CI (for example the docs version manifest download)
 - `site.sh` — main build script for the website
 - `license-templates/` — Apache License templates for prek hooks
 
@@ -45,10 +70,10 @@ directly to `main`.
 Before pushing, determine the fork remote. Check `git remote -v` — if `origin` does **not**
 point to `apache/airflow-site`, use `origin` (it's the user's fork). If `origin` points to
 `apache/airflow-site`, look for another remote that points to the user's fork. If no fork remote
-exists, create one:
+exists, create one (run it inside the clone; current `gh` rejects `--remote` when a repository name is also given):
 
 ```bash
-gh repo fork apache/airflow-site --remote --remote-name fork
+gh repo fork --remote --remote-name fork
 ```
 
 Before pushing, perform a self-review of your changes:
@@ -103,5 +128,8 @@ Remind the user to:
   - New dependencies with broad impact.
 - **Never**
   - Commit secrets, credentials, or tokens.
-  - Edit generated files by hand when a generation workflow exists.
+  - Edit generated files by hand when a generation workflow exists. Generated paths include
+    `landing-pages/site/static/_gen/`, `landing-pages/site/data/webpack.json`, `landing-pages/dist/`, `dist/`,
+    `sphinx_airflow_theme/sphinx_airflow_theme/static/_gen/`, and the lockfiles.
+  - Edit files inside the `landing-pages/site/themes/docsy` submodule.
   - Use destructive git operations unless explicitly requested.

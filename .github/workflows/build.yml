@@ -92,22 +92,6 @@ jobs:
           echo "${HUGO_SHA256}  /tmp/${HUGO_TGZ}" | shasum -a 256 -c -
           sudo tar -xzf "/tmp/${HUGO_TGZ}" -C /usr/local/bin hugo
           hugo version
-      - name: 🎨 Install Dart Sass
-        # Docsy compiles its SCSS with Dart Sass (Hugo's LibSass is deprecated).
-        # Expose it as `dart-sass`: Hugo looks that name up before `sass`, so the
-        # pure-JS `sass` that `yarn run` puts first on PATH (node_modules/.bin)
-        # never shadows it. Checksum is the GitHub release asset digest (Dart
-        # Sass publishes no checksums file).
-        run: |
-          DART_SASS_VERSION="1.108.2"
-          DART_SASS_SHA256="32d2eb5b83cbc180fce9657ff3c57401a9006c59eccfe0bfdde0aa755a66d42f"
-          DART_SASS_TGZ="dart-sass-${DART_SASS_VERSION}-linux-x64.tar.gz"
-          curl -fsSL -o "/tmp/${DART_SASS_TGZ}" "https://github.com/sass/dart-sass/releases/download/${DART_SASS_VERSION}/${DART_SASS_TGZ}"
-          echo "${DART_SASS_SHA256}  /tmp/${DART_SASS_TGZ}" | shasum -a 256 -c -
-          sudo tar -xzf "/tmp/${DART_SASS_TGZ}" -C /opt
-          printf '#!/bin/sh\nexec /opt/dart-sass/sass "$@"\n' | sudo tee /usr/local/bin/dart-sass > /dev/null
-          sudo chmod +x /usr/local/bin/dart-sass
-          dart-sass --version
       - name: 📦 Install Docsy theme dependencies (Bootstrap & FontAwesome)
         working-directory: /mnt/airflow-site/landing-pages/site/themes/docsy
         run: npm run install:theme-deps

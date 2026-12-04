@@ -48,17 +48,165 @@ the script will be executed for all supported files.
 EOF
 }
 
+# Asks a yes/no question before the script changes anything on the contributor's machine.
+# The answer is "yes" without asking when running in CI (CI is set) or when SITE_SH_ASSUME_YES=1,
+# and "no" when there is no terminal to ask on.
+function confirm {
+    if [[ -n ${CI:-} || ${SITE_SH_ASSUME_YES:-} == "1" ]] ; then
+        return 0
+    fi
+    if [[ ! -t 0 ]] ; then
+        return 1
+    fi
+    local reply
+    read -r -p "$1 [y/N] " reply
+    [[ ${reply} =~ ^[Yy]$ ]]
+}
+
+# Succeeds when the dotted version $1 is greater than or equal to $2 (for example 24.15.1 and 24.15.0).
+function version_ge {
+    local IFS=.
+    local -a have want
+    read -r -a have <<< "$1"
+    read -r -a want <<< "$2"
+    local i
+    for i in 0 1 2; do
+        local h=${have[i]:-0} w=${want[i]:-0}
+        if (( 10#${h} > 10#${w} )) ; then return 0; fi
+        if (( 10#${h} < 10#${w} )) ; then return 1; fi
+    done
+    return 0
+}
+
+# Node versions accepted by the dependencies' engine checks (stylelint 18): 22.22.2+, 24.15.0+ and 26+.
+function node_version_ok {
+    local version=$1 major=${1%%.*}
+    case "${major}" in
+        22) version_ge "${version}" "22.22.2" ;;
+        24) version_ge "${version}" "24.15.0" ;;
+        *) [[ ${major} =~ ^[0-9]+$ ]] && (( major >= 26 )) ;;
+    esac
+}
+
+PREREQUISITE_PROBLEMS=0
+
+function prerequisite_problem {
+    echo "  - $1"
+    shift
+    local line
+    for line in "$@"; do
+        echo "      ${line}"
+    done
+    PREREQUISITE_PROBLEMS=$((PREREQUISITE_PROBLEMS + 1))
+}
+
+# Checks the tools the given command needs (node, hugo, uv) and reports every problem at once with
+# how to fix it. It installs nothing. Usage: check_prerequisites node hugo uv
+function check_prerequisites {
+    PREREQUISITE_PROBLEMS=0
+    local tool version
+    local os
+    os="$(uname -s)"
+    echo "Checking the tools this command needs..." >&2
+    for tool in "$@"; do
+        case "${tool}" in
+        node)
+            if ! command -v node &>/dev/null ; then
+                prerequisite_problem "Node.js is not installed. This site needs Node 24.15.0 or later." \
+                    "Install it with nvm (https://github.com/nvm-sh/nvm):  nvm install 24 && nvm use 24"
+            else
+                version="$(node -v)"
+                version="${version#v}"
+                if ! node_version_ok "${version}" ; then
+                    prerequisite_problem "Node.js ${version} is too old for this site's dependencies (needs 24.15.0 or later; 22.22.2+ also works)." \
+                        "With nvm:  nvm install 24 && nvm use 24"
+                fi
+            fi
+            ;;
+        hugo)
+            if ! command -v hugo &>/dev/null ; then
+                if [[ ${os} == "Darwin" ]] ; then
+                    prerequisite_problem "Hugo is not installed. This site needs Hugo 0.170.0 or later." \
+                        "With Homebrew:  brew install hugo"
+                else
+                    prerequisite_problem "Hugo is not installed. This site needs Hugo 0.170.0 or later." \
+                        "Download it from https://github.com/gohugoio/hugo/releases (distribution packages are usually too old)."
+                fi
+            else
+                version="$(hugo version | sed -n 's/^hugo v\([0-9][0-9.]*\).*/\1/p')"
+                if [[ -z ${version} ]] || ! version_ge "${version}" "0.170.0" ; then
+                    prerequisite_problem "Hugo ${version:-of unknown version} is too old (needs 0.170.0 or later)." \
+                        "Upgrade it (Homebrew: brew upgrade hugo) or download it from https://github.com/gohugoio/hugo/releases"
+                fi
+            fi
+            ;;
+        uv)
+            if ! command -v uv &>/dev/null ; then
+                if [[ ${os} == "Darwin" ]] ; then
+                    prerequisite_problem "uv is not installed. It runs the script that downloads the docs version manifest." \
+                        "With Homebrew:  brew install uv"
+                else
+                    prerequisite_problem "uv is not installed. It runs the script that downloads the docs version manifest." \
+                        "Install it:  curl -LsSf https://astral.sh/uv/install.sh | sh"
+                fi
+            fi
+            ;;
+        esac
+    done
+    if (( PREREQUISITE_PROBLEMS > 0 )) ; then
+        echo >&2
+        echo "Fix the above and run the command again. Details: CONTRIBUTE.md#prerequisite-tasks" >&2
+        exit 1
+    fi
+}
+
 function ensure_node_module_exists {
     log "Checking if node module exists"
     if [[ ! -d ${MY_DIR}/landing-pages/node_modules/ ]] ; then
         log "Missing node dependencies. Start installation."
+        ensure_yarn_exists
         run_command "./landing-pages/" yarn install
         log "Dependencies installed."
     fi
 }
 
+# The Docsy theme is a git submodule. When it has not been checked out the directory
+# is empty, and `npm run` there would silently pick up landing-pages/package.json and
+# fail with a misleading "Missing script: install:theme-deps".
+function ensure_docsy_submodule_exists {
+    local marker=${MY_DIR}/landing-pages/site/themes/docsy/package.json
+    if [[ -f ${marker} ]] ; then
+        return
+    fi
+    echo "The Docsy theme submodule is not checked out (landing-pages/site/themes/docsy is empty)."
+    if confirm "Check it out now with 'git submodule update --init --recursive'?" ; then
+        run_command "${MY_DIR}" git submodule update --init --recursive
+        if [[ -f ${marker} ]] ; then
+            return
+        fi
+    fi
+    echo "Run this from the repository root, then retry:"
+    echo "  git submodule update --init --recursive"
+    exit 1
+}
+
+# Yarn is installed only after asking (or automatically in CI).
+function ensure_yarn_exists {
+    if command -v yarn &>/dev/null ; then
+        return
+    fi
+    echo "Yarn is not installed."
+    if confirm "Install it globally with 'npm install --global yarn'?" ; then
+        npm install --global yarn
+        return
+    fi
+    echo "Install Yarn 1.x (for example: npm install --global yarn), then retry."
+    exit 1
+}
+
 function ensure_docsy_theme_deps_exists {
     log "Checking if Docsy theme dependencies exist"
+    ensure_docsy_submodule_exists
     if [[ ! -d ${MY_DIR}/landing-pages/site/themes/docsy/theme/node_modules/ ]] ; then
         log "Missing Docsy theme dependencies (Bootstrap & FontAwesome). Start installation."
         run_command "${MY_DIR}/landing-pages/site/themes/docsy/" npm run install:theme-deps
@@ -77,24 +225,10 @@ function landing_pages_need_build {
             -type f -newer "${index}" -print -quit) ]]
 }
 
-# Hugo compiles the Docsy SCSS with Dart Sass through `sass --embedded`. `yarn run`
-# puts the pure-JS `sass` from node_modules/.bin first on PATH, which cannot do
-# that and makes Hugo fail with a cryptic "unexpected EOF"; Hugo looks up
-# `dart-sass` first, so require that name (see README.md).
-function ensure_dart_sass_exists {
-    if ! command -v dart-sass &>/dev/null; then
-        echo "Missing 'dart-sass' on PATH: Hugo needs the native Dart Sass to build the site."
-        echo "Install Dart Sass and expose it as 'dart-sass', e.g. on macOS:"
-        # shellcheck disable=SC2016  # print the command literally, for the user to copy
-        echo '  brew install sass/sass/sass && ln -s "$(brew --prefix)/bin/sass" "$(brew --prefix)/bin/dart-sass"'
-        exit 1
-    fi
-}
-
 function ensure_that_website_is_build {
     if landing_pages_need_build; then
+        check_prerequisites node hugo
         log "The website is not built or out of date. Start building."
-        ensure_dart_sass_exists
         run_command "${MY_DIR}/landing-pages/" yarn run build
         log "The website built."
     fi
@@ -109,44 +243,6 @@ function run_command {
     popd &>/dev/null || exit 1
 }
 
-function relativepath {
-    source=$1
-    target=$2
-
-    common_part=$source # for now
-    result="" # for now
-
-    while [[ "${target#"$common_part"}" == "${target}" ]]; do
-        # no match, means that candidate common part is not correct
-        # go up one level (reduce common part)
-        common_part="$(dirname "$common_part")"
-        # and record that we went back, with correct / handling
-        if [[ -z $result ]]; then
-            result=".."
-        else
-            result="../$result"
-        fi
-    done
-
-    if [[ $common_part == "/" ]]; then
-        # special case for root (no common path)
-        result="$result/"
-    fi
-
-    # since we now have identified the common part,
-    # compute the non-common part
-    forward_part="${target#"$common_part"}"
-
-    # and now stick all parts together
-    if [[ -n $result ]] && [[ -n $forward_part ]]; then
-        result="$result$forward_part"
-    elif [[ -n $forward_part ]]; then
-        # extra slash removal
-        result="${forward_part:1}"
-    fi
-    echo "$result"
-}
-
 function run_lint {
     script_working_directory=$1
     command=$2
@@ -155,19 +251,43 @@ function run_lint {
     MAPPED_PATHS=()
     for E in "${@}"; do
         ABS_PATH=$(cd "${WORKING_DIR}" && realpath "${E}")
-        MAPPED_PATHS+=("${MY_DIR}/$(relativepath "$(pwd)" "${ABS_PATH}")")
+        MAPPED_PATHS+=("${ABS_PATH}")
     done
     run_command "${script_working_directory}" "${command}" "${MAPPED_PATHS[@]}"
 }
 
-function prepare_packages_metadata {
+# Downloads the docs version manifest (used by the docs version selector) to the file $1.
+# If the download fails, CI fails the build. On a contributor's machine (for example when offline)
+# it keeps an existing copy, or writes an empty manifest, so the site still builds; only the
+# version selector's list of versions is affected.
+function fetch_packages_metadata {
+    local target=$1
+    local temporary="${target}.download"
     log "Preparing packages-metadata.json"
-    uv run "${MY_DIR}"/.github/scripts/dump-docs-packages-metadata.py > "${MY_DIR}/landing-pages/site/static/_gen/packages-metadata.json"
+    mkdir -p "$(dirname "${target}")"
+    if uv run "${MY_DIR}"/.github/scripts/dump-docs-packages-metadata.py > "${temporary}" ; then
+        mv "${temporary}" "${target}"
+        return
+    fi
+    rm -f "${temporary}"
+    if [[ -n ${CI:-} ]] ; then
+        echo "Could not download the docs version manifest." >&2
+        exit 1
+    fi
+    if [[ -s ${target} ]] ; then
+        log "WARNING: could not download the docs version manifest (offline?). Keeping the existing copy."
+    else
+        log "WARNING: could not download the docs version manifest (offline?). Using an empty one: the docs version selector will list no versions in this build."
+        echo "[]" > "${target}"
+    fi
+}
+
+function prepare_packages_metadata {
+    fetch_packages_metadata "${MY_DIR}/landing-pages/site/static/_gen/packages-metadata.json"
 }
 
 function build_landing_pages {
     log "Building landing pages"
-    ensure_dart_sass_exists
     run_command "${MY_DIR}/landing-pages/" yarn run index
     prepare_packages_metadata
     run_command "${MY_DIR}/landing-pages/" yarn run build
@@ -208,8 +328,7 @@ function build_site {
 
     # This file may already have been created during building landing pages,
     # but when building a full site, it's worth regenerate
-    log "Preparing packages-metadata.json"
-    uv run "${MY_DIR}"/.github/scripts/dump-docs-packages-metadata.py > "${MY_DIR}/dist/_gen/packages-metadata.json"
+    fetch_packages_metadata "${MY_DIR}/dist/_gen/packages-metadata.json"
 
     # Sanity checks
     assert_file_exists "${MY_DIR}"/dist/docs/index.html
@@ -236,7 +355,14 @@ function prepare_theme {
 }
 
 function build_airflow_docs {
-    AIRFLOW_REPO="$(cd "${AIRFLOW_REPO:-${MY_DIR}/../airflow}" && pwd)"
+    AIRFLOW_REPO="${AIRFLOW_REPO:-${MY_DIR}/../airflow}"
+    if [[ ! -d ${AIRFLOW_REPO} ]] ; then
+        echo "Airflow checkout not found at ${AIRFLOW_REPO}."
+        echo "Clone https://github.com/apache/airflow next to this repository, or set AIRFLOW_REPO to its path."
+        exit 1
+    fi
+    AIRFLOW_REPO="$(cd "${AIRFLOW_REPO}" && pwd)"
+    check_prerequisites uv
     ensure_that_website_is_build
     prepare_theme
     # Breeze reads GITHUB_REPOSITORY, which is apache/airflow-site on GitHub Actions.
@@ -257,25 +383,30 @@ shift
 
 # Check commands
 if [[ "${CMD}" == "install-node-deps" ]] ; then
-    npm install --global yarn
+    check_prerequisites node
+    ensure_yarn_exists
+    ensure_docsy_submodule_exists
     run_command "${MY_DIR}/landing-pages/" yarn install
     run_command "${MY_DIR}/landing-pages/site/themes/docsy/" npm run install:theme-deps
 elif [[ "${CMD}" == "preview-landing-pages" ]]; then
+    check_prerequisites node hugo uv
     ensure_node_module_exists
     ensure_docsy_theme_deps_exists
-    ensure_dart_sass_exists
     run_command "${MY_DIR}/landing-pages/" yarn run index
     prepare_packages_metadata
     run_command "./landing-pages/" yarn run preview
 elif [[ "${CMD}" == "build-landing-pages" ]]; then
+    check_prerequisites node hugo uv
     ensure_node_module_exists
     ensure_docsy_theme_deps_exists
     build_landing_pages
 elif [[ "${CMD}" == "build-site" ]]; then
+    check_prerequisites node hugo uv
     ensure_node_module_exists
     ensure_docsy_theme_deps_exists
     build_site
 elif [[ "${CMD}" == "check-site-links" ]]; then
+    check_prerequisites node
     ensure_node_module_exists
     ensure_that_website_is_build
     run_command "${MY_DIR}/landing-pages/" ./check-links.sh
@@ -285,6 +416,7 @@ elif [[ "${CMD}" == "prepare-theme" ]]; then
 elif [[ "${CMD}" == "build-airflow-docs" ]]; then
     build_airflow_docs "${@:-apache-airflow}"
 elif [[ "${CMD}" == "lint-js" ]]; then
+    check_prerequisites node
     ensure_node_module_exists
     if [[ "$#" -eq 0 ]]; then
         run_command "${MY_DIR}/landing-pages/" yarn run lint:js
@@ -292,6 +424,7 @@ elif [[ "${CMD}" == "lint-js" ]]; then
         run_lint "${MY_DIR}/landing-pages/" ./node_modules/.bin/eslint "$@"
     fi
 elif [[ "${CMD}" == "lint-css" ]]; then
+    check_prerequisites node
     ensure_node_module_exists
     if [[ "$#" -eq 0 ]]; then
         run_command "${MY_DIR}/landing-pages/" yarn run lint:css
