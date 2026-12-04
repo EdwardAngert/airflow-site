@@ -20,7 +20,7 @@ default_language_version:
   # force all unspecified python hooks to run python3
   python: python312
   node: "22.13.0"
-exclude: ^(docs-archive|landing-pages/site/static/external|landing-pages/site/layouts/partials/scripts.html|landing-pages/site/assets/scss/_variables.scss)
+exclude: ^(landing-pages/site/static/external|landing-pages/site/layouts/partials/scripts.html|landing-pages/site/assets/scss/_variables.scss)
 minimum_prek_version: '0.2.13'
 repos:
   - repo: meta

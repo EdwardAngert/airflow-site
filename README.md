@@ -27,7 +27,6 @@ The repository of Apache Airflow can be found [here](https://github.com/apache/a
 
 # General directory structure
 
-- docs-archive - directory containing archived documentation versions and shell script generating docs index,
 - landing-pages - directory containing the source code of landing pages,
 - license-templates - directory containing license templates,
 - sphinx_airflow_theme - directory containing source code of sphinx theme for Apache Airflow documentation site.

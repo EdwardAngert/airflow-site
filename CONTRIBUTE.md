@@ -4,12 +4,10 @@
 
 - [Contributor Guide](#contributor-guide)
 - [Working with the project](#working-with-the-project)
-- [How to release new documentation](#how-to-release-new-documentation)
 - [Publish site on Apache server (CI/CD)](#publish-site-on-apache-server-cicd)
 - [Publish site on Apache server (manual way)](#publish-site-on-apache-server-manual-way)
   - [Prerequisite tasks](#prerequisite-tasks)
   - [Instruction](#instruction)
-- [Release and publish documentation in one go](#release-and-publish-documentation-in-one-go)
 - [Additional tips:](#additional-tips)
   - [Using VM on GCP](#using-vm-on-gcp)
   - [Use RAM disk for build](#use-ram-disk-for-build)
@@ -41,7 +39,6 @@ Contributor Guide
 ```
 .
 ├── dist
-├── docs-archive
 ├── landing-pages
 │   ├── dist
 │   ├── site
@@ -99,7 +96,7 @@ webpack build for JavaScript. Versions below match what CI uses
 | Tool | Needed for |
 |------|------------|
 | [lynx](https://lynx.invisible-island.net/) | `./site.sh check-site-links` |
-| Python 3, pip, graphviz | releasing documentation (see [How to release new documentation](#how-to-release-new-documentation)); not needed for the website |
+| A checkout of [apache/airflow](https://github.com/apache/airflow) (expected at `../airflow`, or set `AIRFLOW_REPO`) | `./site.sh build-airflow-docs`, which builds the Airflow documentation with this repository's Sphinx theme through Breeze |
 
 You do **not** need `coreutils` or a separate Python or Sphinx installation to build the website.
 (`site.sh lint-css` and `lint-js` use `realpath` when you pass file paths; Linux ships it, and so does recent macOS.)
@@ -492,91 +489,6 @@ If your meetup group isn't on the list, add it following the format of existing 
   ```
 
 
-# How to release new documentation
-
-Building documentation for the Apache Airflow project also requires Python3.6 with pip and graphviz. You also need to have additional `apache/airflow` repository available.
-
-### Prerequisite Tasks
-
-You should install and set up all software from "Working with the project/Prerequisite tasks" section.
-
-The following additional application must be installed to use the project:
-
-* python3.6 or newer
-* pip
-* graphviz
-
-**Debian installation:**
-
-To install graphviz, pip for Debian, run following commands:
-```bash
-sudo apt install graphviz python3-pip -y
-```
-
-You should also add `$HOME/.local/bin` to `$PATH`, run following command:
-```bash
-export PATH=$HOME/.local/bin:$PATH;
-```
-
-
-### Clone repositories
-
-It is necessary to configure 2 variables that point to directories with repositories and one that describe current Airflow version. The next steps will assume that these variables are available.
-```bash
-AIRFLOW_REPO=$HOME/airflow
-AIRFLOW_SITE_REPO=$HOME/airflow-site
-AIRFLOW_VERSION=1.10.9
-```
-
-```bash
-git clone git@github.com:apache/airflow.git "${AIRFLOW_REPO}"
-git clone git@github.com:apache/airflow-site.git "${AIRFLOW_SITE_REPO}"
-
-cd "${AIRFLOW_SITE_REPO}" && git submodule update --init --recursive
-```
-
-### Instruction
-
-To release a new documentation, follow these steps:
-
-1.  To prepare and install Sphinx theme, run following commands:
-    ```bash
-    cd "${AIRFLOW_SITE_REPO}" && bash site.sh build-site
-    cd "${AIRFLOW_SITE_REPO}" && bash site.sh prepare-theme
-    cd "${AIRFLOW_SITE_REPO}/sphinx_airflow_theme" && pip3 install -e .
-    ```
-2.  To build documentation, run following commands:
-    ```bash
-    cd "${AIRFLOW_REPO}" && git checkout "${AIRFLOW_VERSION}"
-    cd "${AIRFLOW_REPO}" && breeze build-docs
-    ```
-
-3.  Copy generated files from `${AIRFLOW_REPO}/docs/_build/html` to `${AIRFLOW_SITE_REPO}/docs-archive/<version>/`
-
-    ```bash
-    mkdir -p "${AIRFLOW_SITE_REPO}/docs-archive/${AIRFLOW_VERSION}"
-    cp -r "${AIRFLOW_REPO}/docs/_build/html/." "${AIRFLOW_SITE_REPO}/docs-archive/${AIRFLOW_VERSION}"
-    ```
-
-    You can also mark the release as the latest stable version:
-
-    ```bash
-    echo "${AIRFLOW_VERSION}" > "${AIRFLOW_SITE_REPO}/docs-archive/stable.txt"
-    ```
-
-4.  Make a commit with generated documentation only.
-
-    ```bash
-    cd "${AIRFLOW_SITE_REPO}" && git checkout -b "docs-for-${AIRFLOW_VERSION}"
-    cd "${AIRFLOW_SITE_REPO}" && git add .
-    cd "${AIRFLOW_SITE_REPO}" && git commit -m "Docs for ${AIRFLOW_VERSION}"
-    ```
-5. To send changes to the remote server:
-
-    ```bash
-    cd "${AIRFLOW_SITE_REPO}" && git push origin "docs-for-${AIRFLOW_VERSION}"
-    ```
-
 # Publish site on Apache server (CI/CD)
 
 Github Action has been configured to automatically publish artifacts for pull requests, so you can preview changes.
@@ -642,64 +554,6 @@ Git worktree does not work properly with repositories that have submodules. Ther
     ```bash
     cd "${AIRFLOW_SITE_ASF_SITE_REPO}" && git push origin asf-site
     ```
-
-# Release and publish documentation in one go
-
-###  Prerequisite tasks
-
-You must have the software discussed in "Working with the project/Prerequisite tasks" and  "How to release new documentation" section installed.
-
-### Instruction
-
-It is necessary to configure 3 variables that point to directories with repositories and one that describe current Airflow version. The next steps will assume that these variables are available.
-```bash
-AIRFLOW_REPO=$HOME/airflow
-AIRFLOW_SITE_REPO=$HOME/airflow-site
-AIRFLOW_SITE_REPO_ASF_SITE=$HOME/airflow-site
-AIRFLOW_VERSION=1.10.9
-```
-
-Run following commands to do a lot of magic in one go.
-```bash
-# Clone repository
-git clone git@github.com:apache/airflow.git "${AIRFLOW_REPO}"
-cd "${AIRFLOW_REPO}" && git checkout "${AIRFLOW_VERSION}"
-git clone git@github.com:apache/airflow-site.git "${AIRFLOW_SITE_REPO}"
-cd "${AIRFLOW_SITE_REPO}" && git submodule update --init --recursive
-cd "${AIRFLOW_SITE_REPO}" && git checkout -b "docs-${AIRFLOW_VERSION}"
-git clone git@github.com:apache/airflow-site.git "${AIRFLOW_SITE_ASF_SITE_REPO}"
-cd "${AIRFLOW_SITE_ASF_SITE_REPO}" && git checkout asf-site
-
-# Install Python dependencies for Airflow
-cd "${AIRFLOW_REPO}" && git checkout 1.10.9 && pip3 install  -e .[doc]
-
-# Build image for site environment
-cd "${AIRFLOW_SITE_REPO}" && bash site.sh build-image
-
-# Install themes
-cd "${AIRFLOW_SITE_REPO}" && bash site.sh build-site
-cd "${AIRFLOW_SITE_REPO}" && bash site.sh prepare-theme
-cd "${AIRFLOW_SITE_REPO}/sphinx_airflow_theme/" && pip3 install -e .
-
-# Build docs
-cd "${AIRFLOW_REPO}/docs/" && bash build.sh
-
-# Copy docs
-rm -rf "${AIRFLOW_SITE_REPO}/docs-archive/${AIRFLOW_VERSION}"
-mv "${AIRFLOW_REPO}/docs/_build/html" "${AIRFLOW_SITE_REPO}/docs-archive/${AIRFLOW_VERSION}"
-
-# Set current version as stable
-echo "${AIRFLOW_VERSION}" > "${AIRFLOW_SITE_REPO}/docs-archive/stable.txt"
-
-# Create commit
-cd "${AIRFLOW_SITE_REPO}" && git add .
-cd "${AIRFLOW_SITE_REPO}" && git commit -m 'Docs for ${AIRFLOW_VERSION}'
-
-# Push new documentation
-cd "${AIRFLOW_SITE_REPO}" && git push origin origin
-```
-
-Once it is accepted and merged, wait for Github Action build to publish the changes.
 
 # Additional tips:
 
