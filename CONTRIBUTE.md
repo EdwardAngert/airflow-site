@@ -80,137 +80,166 @@ be done by the site.sh script
 
 ### Prerequisite Tasks
 
-The following applications must be installed to use the project:
+The website is a [Hugo](https://gohugo.io) site that uses the [Docsy](https://www.docsy.dev) theme, plus a small
+webpack build for JavaScript. Versions below match what CI uses
+(see [`.github/workflows/build.yml`](.github/workflows/build.yml)).
 
-* git
-* docker (for the shell language linter)
-* Node 24
-* Yarn
-* Hugo >= 0.170.0 (the version used in CI)
-* Dart Sass, available on `PATH` as `dart-sass` (see below)
+**Required to build and preview the site:**
 
-It is also worth adding SSH keys for the `github.com` server to trusted ones. It is necessary to clone repositories. You can do this using following command:
-```bash
-ssh-keyscan -t rsa -H github.com >> ~/.ssh/known_hosts
-```
+| Tool | Version | Why it is needed |
+|------|---------|------------------|
+| git | any recent | clone the repository; the Docsy theme is a git submodule |
+| Node.js and npm | 24.15.0 or later (CI uses 24) | webpack build and Hugo's PostCSS step; stylelint 18 rejects Node 24 releases before 24.15.0 |
+| Yarn (classic, 1.x) | any 1.x | the repository's lockfile is `landing-pages/yarn.lock` |
+| Hugo | 0.170.0 or later | generates the site. Hugo compiles the site's SCSS through the `sass-embedded` npm package, which `yarn install` provides, so no separate Sass install is needed |
+| [uv](https://docs.astral.sh/uv/) and internet access | any recent | `site.sh` runs `.github/scripts/dump-docs-packages-metadata.py` through `uv run`, which downloads the docs version manifest (`packages-metadata.json`) that powers the version selector. uv installs Python and the script's dependencies itself, so you do not need a separate Python |
 
-**Debian installation**
+**Required only for specific tasks:**
 
-To install git on Debian, run the following command:
-```bash
-sudo apt install git -y
-```
+| Tool | Needed for |
+|------|------------|
+| docker | static checks: the `prek` hooks run `shellcheck` and `hadolint` as Docker images (see [Static checks](#static-checks)) |
+| [lynx](https://lynx.invisible-island.net/) | `./site.sh check-site-links` |
+| Python 3, pip, graphviz | releasing documentation (see [How to release new documentation](#how-to-release-new-documentation)); not needed for the website |
 
-To install docker, run the following command:
-```bash
-curl -fsSL https://get.docker.com -o get-docker.sh && sh get-docker.sh
-sudo usermod -aG docker $USER
-```
+You do **not** need `coreutils` or a separate Python or Sphinx installation to build the website.
+(`site.sh lint-css` and `lint-js` use `realpath` when you pass file paths; Linux ships it, and so does recent macOS.)
 
-Git must have commit author information configured, run these commands
+Git must know your commit author information:
+
 ```bash
 git config --global user.email '<your.email@example.com>'
-git config --global user.name '<you name>'
+git config --global user.name '<your name>'
 ```
 
-To install Node 24, first install the [Node version manager](https://github.com/nvm-sh/nvm), `nvm`. Then, install Node 24 with these commands:
+#### macOS
+
+1. Install the Xcode Command Line Tools (this provides git) and [Homebrew](https://brew.sh):
+
+   ```bash
+   xcode-select --install
+   ```
+
+2. Install Hugo and uv:
+
+   ```bash
+   brew install hugo uv
+   ```
+
+3. Install Node with [nvm](https://github.com/nvm-sh/nvm) rather than Homebrew, so global npm installs
+   (Yarn) never need `sudo` and never collide with Homebrew-managed files:
+
+   ```bash
+   nvm install 24
+   nvm use 24
+   ```
+
+   `nvm install 24` installs the newest 24.x release. Do not rely on an already-installed `24.x`:
+   releases before 24.15.0 fail the stylelint engine check.
+
+   If you have both nvm and a Homebrew Node, `which -a node` lists them in `PATH` order, and `node -v` shows
+   the one that is active. Run `nvm use 24` in every new terminal, or make it the default once with
+   `nvm alias default 24`.
+
+#### Debian / Ubuntu
+
+1. Install git:
+
+   ```bash
+   sudo apt install git -y
+   ```
+
+2. Install Node with [nvm](https://github.com/nvm-sh/nvm):
+
+   ```bash
+   nvm install 24
+   nvm use 24
+   ```
+
+3. Install uv:
+
+   ```bash
+   curl -LsSf https://astral.sh/uv/install.sh | sh
+   ```
+
+4. Install Hugo. Debian's packaged Hugo is too old. Download the `hugo_<version>_linux-amd64.tar.gz` archive
+   from the [Hugo releases page](https://github.com/gohugoio/hugo/releases) (use the version pinned in CI)
+   and put the `hugo` binary on your `PATH`:
+
+   ```bash
+   sudo tar -xzf hugo_<version>_linux-amd64.tar.gz -C /usr/local/bin hugo
+   ```
+
+#### Yarn
+
+Yarn is installed for you the first time you run `./site.sh install-node-deps`, using
+`npm install --global yarn`. This works without `sudo` when Node comes from nvm. If you prefer to install
+it yourself, run `npm install --global yarn` (or `brew install yarn` on macOS) before the next step;
+`site.sh` skips the install when `yarn` is already on your `PATH`.
+
+#### Sass
+
+Hugo compiles SCSS with Dart Sass. The repository gets it from the
+[`sass-embedded`](https://www.npmjs.com/package/sass-embedded) npm package, a dev dependency of
+`landing-pages` that ships a prebuilt Dart Sass for your platform, so `yarn install` is all that is needed.
+Because the Sass executable (and PostCSS) live in `landing-pages/node_modules/.bin`, run Hugo through
+`./site.sh` or `yarn run` in `landing-pages`, not by calling `hugo` directly in `landing-pages/site`.
+
+#### Verify your tools
+
+All of these must succeed before you continue:
 
 ```bash
-nvm install 24
-nvm use 24
+git --version
+node -v          # v24.15.0 or later
+hugo version     # v0.170.0 or later
+uv --version
 ```
-
-To install yarn, run the following command:
-```bash
-npm install -g yarn
-```
-
-Debian's packaged Hugo is usually too old; install the `hugo_<version>_linux-amd64.deb` package from the
-[Hugo releases page](https://github.com/gohugoio/hugo/releases) instead.
-
-To verify your Hugo version meets the requirement (>= 0.170.0), run:
-```bash
-hugo version
-```
-
-**Dart Sass**
-
-The Docsy theme compiles its styles with [Dart Sass](https://sass-lang.com/dart-sass/). Hugo must find it
-under the name `dart-sass`: the build runs through `yarn`, which puts the pure-JavaScript `sass` package
-from `node_modules/.bin` first on `PATH`, and Hugo cannot use that one. On Debian, download the
-`dart-sass-<version>-linux-x64.tar.gz` archive from the [Dart Sass releases page](https://github.com/sass/dart-sass/releases)
-and link its `sass` script as `dart-sass`; on macOS, after `brew install sass/sass/sass`, run:
-
-```bash
-ln -s "$(brew --prefix)/bin/sass" "$(brew --prefix)/bin/dart-sass"
-```
-
-**macOS installation**
-
-To install git on macOS, install the XCode Command Line Tools with the following command:
-```bash
-xcode-select --install
-```
-
-Then, install [Homebrew](https://brew.sh). Once that has completed, you can install Hugo and Dart Sass:
-```bash
-brew install hugo sass/sass/sass
-```
-
-To verify your Hugo version meets the requirement (>= 0.170.0), run:
-```bash
-hugo version
-```
-
-To install Node 24, first install the [Node version manager](https://github.com/nvm-sh/nvm), `nvm`. Then, install Node 24 with these commands:
-
-```bash
-nvm install 24
-nvm use 24
-```
-
-To install Yarn, run the following command:
-```bash
-brew install yarn
-```
-
-### Static checks
-
-The project uses many static checks using [prek](https://github.com/j178/prek). Every change is checked on CI and if it does not pass the tests it cannot be accepted. If you want to check locally, you should install Python 3.10 or newer together with pip and run the following command to install prek:
-```bash
-uv tool install prek
-```
-
-Or if you prefer pip:
-```bash
-pip install prek
-```
-
-To turn on prek checks for commit operations in git, enter:
-```bash
-prek install
-```
-
-To run all checks on your staged files, enter:
-```bash
-prek run
-```
-
-To run all checks on all files, enter:
-```bash
-prek run --all-files
-```
-
-Prek check results are also attached to your PR through integration with Travis CI.
 
 ### Clone repository
 
-To clone repository from github.com to local disk, run following command
+Fork [apache/airflow-site](https://github.com/apache/airflow-site) on GitHub and clone your fork. Pass
+`--recurse-submodules`, because the Docsy theme (`landing-pages/site/themes/docsy`) is a git submodule
+and the site cannot build without it:
 
 ```bash
-git clone git@github.com:apache/airflow-site.git
+git clone --recurse-submodules git@github.com:<your-github-user>/airflow-site.git
+cd airflow-site
+```
+
+If you cloned without that flag, or the `landing-pages/site/themes/docsy` directory is empty, run this
+from the repository root:
+
+```bash
 git submodule update --init --recursive
 ```
+
+### Install dependencies
+
+From the repository root, run:
+
+```bash
+./site.sh install-node-deps
+```
+
+This installs Yarn if it is missing, installs the landing pages' Node dependencies with `yarn install`, and
+installs the Docsy theme's Bootstrap and FontAwesome dependencies. It must run on Node 24.15.0 or later, and
+after the submodule is checked out.
+
+Yarn may print a warning that `package-lock.json` was found next to `yarn.lock`. Both files are tracked in the
+repository; the warning is harmless and does not affect the install.
+
+### Build and preview the site
+
+```bash
+./site.sh build-site              # full site, written to dist/
+./site.sh preview-landing-pages   # local server with live reload for the landing pages
+```
+
+`build-site` reuses `landing-pages/dist` when it is newer than every source file, and rebuilds otherwise.
+
+To work on the Sphinx documentation theme, see the
+[Sphinx Airflow theme's readme file](sphinx_airflow_theme/README.md).
 
 ### Use `site.sh` script
 
@@ -227,6 +256,50 @@ In order to manage your local environment for the project, use the `site.sh` scr
     lint-css              Lint CSS files
     lint-js               Lint Javascript files
     help                  Display usage
+
+### Static checks
+
+The project uses many static checks using [prek](https://github.com/j178/prek). Every change is checked on CI and if it does not pass the tests it cannot be accepted. If you want to check locally, you should install Python 3.10 or newer together with pip and run the following command to install prek:
+```bash
+uv tool install prek
+```
+
+Or if you prefer pip:
+```bash
+pip install prek
+```
+
+The hooks run `shellcheck` and `hadolint` as Docker images, so docker must be installed and running
+([Docker Desktop](https://www.docker.com/products/docker-desktop/) on macOS; on Debian/Ubuntu run
+`curl -fsSL https://get.docker.com -o get-docker.sh && sh get-docker.sh` and `sudo usermod -aG docker $USER`).
+
+To turn on prek checks for commit operations in git, enter:
+```bash
+prek install
+```
+
+To run all checks on your staged files, enter:
+```bash
+prek run
+```
+
+To run all checks on all files, enter:
+```bash
+prek run --all-files
+```
+
+Prek also runs in CI on every pull request, so a change that fails these checks cannot be merged.
+
+### Troubleshooting
+
+| Symptom | Cause | Fix |
+|---------|-------|-----|
+| `error stylelint@18.x: The engine "node" is incompatible with this module. Expected version "^22.22.2 \|\| ^24.15.0 \|\| >=26.0.0"` | Active Node is older than 24.15.0 | `nvm install 24 && nvm use 24`, then check `node -v` |
+| `npm error EEXIST ... /opt/homebrew/bin/yarn` | `npm install --global yarn` collided with a Homebrew-managed `yarn`, typically because the active Node is Homebrew's | Use nvm's Node (`nvm use 24`). Current `site.sh` no longer runs the global install when `yarn` already exists |
+| `The Docsy theme submodule is not checked out`, or `npm error Missing script: "install:theme-deps"` | `landing-pages/site/themes/docsy` is empty | `git submodule update --init --recursive` from the repository root |
+| Hugo fails with `TOCSS-DART: failed to transform "/scss/main.scss"` (for example `unexpected EOF when executing "sass"`, or `sass` not found) | Hugo was run outside `yarn`, or `yarn install` has not been run, so Hugo cannot find the `sass-embedded` executable in `landing-pages/node_modules/.bin` | Run `./site.sh install-node-deps`, then build with `./site.sh build-site` or `yarn run build` in `landing-pages` |
+| `uv: command not found`, or `Failed to fetch metadata` / a connection error during `build-site` | uv is not installed, or you are offline: `site.sh` downloads the docs version manifest from a public S3 bucket | Install uv (see Prerequisite Tasks) and check your network connection |
+| `which node` shows Homebrew's path although you ran `nvm use` | A new terminal does not remember `nvm use` | Run `nvm use 24` again, or `nvm alias default 24` |
 
 ### How to add a new blogpost
 

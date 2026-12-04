@@ -52,13 +52,34 @@ function ensure_node_module_exists {
     log "Checking if node module exists"
     if [[ ! -d ${MY_DIR}/landing-pages/node_modules/ ]] ; then
         log "Missing node dependencies. Start installation."
+        ensure_yarn_exists
         run_command "./landing-pages/" yarn install
         log "Dependencies installed."
     fi
 }
 
+# The Docsy theme is a git submodule. When it has not been checked out the directory
+# is empty, and `npm run` there would silently pick up landing-pages/package.json and
+# fail with a misleading "Missing script: install:theme-deps".
+function ensure_docsy_submodule_exists {
+    if [[ ! -f ${MY_DIR}/landing-pages/site/themes/docsy/package.json ]] ; then
+        echo "The Docsy theme submodule is not checked out (landing-pages/site/themes/docsy is empty)."
+        echo "Run this from the repository root, then retry:"
+        echo "  git submodule update --init --recursive"
+        exit 1
+    fi
+}
+
+function ensure_yarn_exists {
+    if ! command -v yarn &>/dev/null; then
+        log "Yarn not found. Installing it globally with npm."
+        npm install --global yarn
+    fi
+}
+
 function ensure_docsy_theme_deps_exists {
     log "Checking if Docsy theme dependencies exist"
+    ensure_docsy_submodule_exists
     if [[ ! -d ${MY_DIR}/landing-pages/site/themes/docsy/theme/node_modules/ ]] ; then
         log "Missing Docsy theme dependencies (Bootstrap & FontAwesome). Start installation."
         run_command "${MY_DIR}/landing-pages/site/themes/docsy/" npm run install:theme-deps
@@ -241,7 +262,8 @@ shift
 
 # Check commands
 if [[ "${CMD}" == "install-node-deps" ]] ; then
-    npm install --global yarn
+    ensure_yarn_exists
+    ensure_docsy_submodule_exists
     run_command "${MY_DIR}/landing-pages/" yarn install
     run_command "${MY_DIR}/landing-pages/site/themes/docsy/" npm run install:theme-deps
 elif [[ "${CMD}" == "preview-landing-pages" ]]; then
