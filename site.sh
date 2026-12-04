@@ -115,44 +115,6 @@ function run_command {
     popd &>/dev/null || exit 1
 }
 
-function relativepath {
-    source=$1
-    target=$2
-
-    common_part=$source # for now
-    result="" # for now
-
-    while [[ "${target#"$common_part"}" == "${target}" ]]; do
-        # no match, means that candidate common part is not correct
-        # go up one level (reduce common part)
-        common_part="$(dirname "$common_part")"
-        # and record that we went back, with correct / handling
-        if [[ -z $result ]]; then
-            result=".."
-        else
-            result="../$result"
-        fi
-    done
-
-    if [[ $common_part == "/" ]]; then
-        # special case for root (no common path)
-        result="$result/"
-    fi
-
-    # since we now have identified the common part,
-    # compute the non-common part
-    forward_part="${target#"$common_part"}"
-
-    # and now stick all parts together
-    if [[ -n $result ]] && [[ -n $forward_part ]]; then
-        result="$result$forward_part"
-    elif [[ -n $forward_part ]]; then
-        # extra slash removal
-        result="${forward_part:1}"
-    fi
-    echo "$result"
-}
-
 function run_lint {
     script_working_directory=$1
     command=$2
@@ -161,7 +123,7 @@ function run_lint {
     MAPPED_PATHS=()
     for E in "${@}"; do
         ABS_PATH=$(cd "${WORKING_DIR}" && realpath "${E}")
-        MAPPED_PATHS+=("${MY_DIR}/$(relativepath "$(pwd)" "${ABS_PATH}")")
+        MAPPED_PATHS+=("${ABS_PATH}")
     done
     run_command "${script_working_directory}" "${command}" "${MAPPED_PATHS[@]}"
 }
@@ -241,7 +203,13 @@ function prepare_theme {
 }
 
 function build_airflow_docs {
-    AIRFLOW_REPO="$(cd "${AIRFLOW_REPO:-${MY_DIR}/../airflow}" && pwd)"
+    AIRFLOW_REPO="${AIRFLOW_REPO:-${MY_DIR}/../airflow}"
+    if [[ ! -d ${AIRFLOW_REPO} ]] ; then
+        echo "Airflow checkout not found at ${AIRFLOW_REPO}."
+        echo "Clone https://github.com/apache/airflow next to this repository, or set AIRFLOW_REPO to its path."
+        exit 1
+    fi
+    AIRFLOW_REPO="$(cd "${AIRFLOW_REPO}" && pwd)"
     ensure_that_website_is_build
     prepare_theme
     # Breeze reads GITHUB_REPOSITORY, which is apache/airflow-site on GitHub Actions.

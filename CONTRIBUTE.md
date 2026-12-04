@@ -95,7 +95,7 @@ webpack build for JavaScript. Versions below match what CI uses
 
 | Tool | Needed for |
 |------|------------|
-| [lynx](https://lynx.invisible-island.net/) | `./site.sh check-site-links`. Without lynx the command prints a message but still exits successfully, so check its output rather than its exit code |
+| [lynx](https://lynx.invisible-island.net/) and bash 4 or later | `./site.sh check-site-links`. The script uses `readarray`/`mapfile`, which the bash 3.2 that ships with macOS lacks (`brew install bash`, then make sure it comes first on `PATH`). Without lynx the command stops with an error |
 | A checkout of [apache/airflow](https://github.com/apache/airflow) (expected at `../airflow`, or set `AIRFLOW_REPO`) | `./site.sh build-airflow-docs`, which builds the Airflow documentation with this repository's Sphinx theme through Breeze. Breeze runs in Docker, so Docker is needed for this command, though not for the website or the static checks |
 
 You do **not** need `coreutils` or a separate Python or Sphinx installation to build the website.
@@ -260,8 +260,7 @@ In order to manage your local environment for the project, use the `site.sh` scr
     lint-js               Lint Javascript files.
     help                  Display usage.
 
-`lint-css` and `lint-js` accept file paths; run them from the repository root, because paths given from another
-directory are not resolved correctly.
+`lint-css` and `lint-js` accept file paths, relative to the directory you run them from.
 
 ### Static checks
 
